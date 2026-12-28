@@ -1,197 +1,225 @@
-=== AntiLag.lua ===
+local URL = "https://gonghub2.tinm4318.workers.dev"
+local FILE = "gonghub_key.txt"
+local NAME = "GongHubKeyLoader"
 
-local Rs = game:GetService("RunService")
+local players = game:GetService("Players")
+local userInputService = game:GetService("UserInputService")
+local localPlayer = players.LocalPlayer
 
-local enable = true
+local req = (syn and syn.request) or http_request or request or (http and http.request)
 
-Rs.Heartbeat:Connect(function()
-    if not enable then return end
-    
-    local bricks = workspace:FindFirstChild("Bricks")
-    if not bricks then return end
+local function pickParent()
+    if gethui then
+        local ok, h = pcall(gethui)
+        if ok and h then return h end
+    end
+    local core = game:GetService("CoreGui")
+    if pcall(function() return core:GetChildren() end) then return core end
+    return localPlayer:WaitForChild("PlayerGui")
+end
 
-    local seen = {}
+local parent = pickParent()
+local old = parent:FindFirstChild(NAME)
+if old then old:Destroy() end
 
-    for _, playerFolder in ipairs(bricks:GetChildren()) do
-        if playerFolder:IsA("Folder") or playerFolder:IsA("Model") then
-            for _, brick in ipairs(playerFolder:GetChildren()) do
-                if brick:IsA("BasePart") and brick.Name == "Brick" then
-                    local pos = brick.Position
-                    local key = tostring(pos.X) .. "_" .. tostring(pos.Y) .. "_" .. tostring(pos.Z)
-                    
-                    if seen[key] then
-                        brick:Destroy()
-                    else
-                        seen[key] = true
-                    end
-                end
-            end
-        end
+local function new(class, props, par)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = par
+    return o
+end
+
+local function round(o, r)
+    new("UICorner", { CornerRadius = UDim.new(0, r) }, o)
+    return o
+end
+
+local BG = Color3.fromRGB(22, 22, 28)
+local PANEL = Color3.fromRGB(38, 38, 50)
+local ACCENT = Color3.fromRGB(70, 110, 255)
+local TEXT = Color3.fromRGB(230, 230, 240)
+local GOOD = Color3.fromRGB(90, 210, 130)
+local BAD = Color3.fromRGB(240, 90, 90)
+local WARN = Color3.fromRGB(240, 190, 80)
+
+local gui = new("ScreenGui", { Name = NAME, ResetOnSpawn = false, DisplayOrder = 100 }, parent)
+local main = round(new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(320, 200),
+    BackgroundColor3 = BG,
+    BorderSizePixel = 0,
+}, gui), 10)
+
+local title = round(new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 34),
+    BackgroundColor3 = PANEL,
+    BorderSizePixel = 0,
+    Text = "  GongHub",
+    TextColor3 = TEXT,
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Active = true,
+}, main), 10)
+
+local closeB = round(new("TextButton", {
+    Size = UDim2.fromOffset(22, 22),
+    Position = UDim2.new(1, -28, 0, 6),
+    BackgroundColor3 = BAD,
+    BorderSizePixel = 0,
+    Text = "X",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+}, title), 6)
+
+local box = round(new("TextBox", {
+    Position = UDim2.fromOffset(16, 50),
+    Size = UDim2.new(1, -32, 0, 36),
+    BackgroundColor3 = PANEL,
+    BorderSizePixel = 0,
+    Text = "",
+    PlaceholderText = "Paste your key",
+    PlaceholderColor3 = Color3.fromRGB(140, 140, 155),
+    TextColor3 = TEXT,
+    Font = Enum.Font.Gotham,
+    TextSize = 13,
+    ClearTextOnFocus = false,
+}, main), 6)
+
+local submitB = round(new("TextButton", {
+    Position = UDim2.fromOffset(16, 96),
+    Size = UDim2.new(1, -32, 0, 36),
+    BackgroundColor3 = ACCENT,
+    BorderSizePixel = 0,
+    Text = "Unlock",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 14,
+}, main), 6)
+
+local rememberB = round(new("TextButton", {
+    Position = UDim2.fromOffset(16, 142),
+    Size = UDim2.fromOffset(130, 22),
+    BackgroundColor3 = PANEL,
+    BorderSizePixel = 0,
+    Text = "Remember key: On",
+    TextColor3 = TEXT,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+}, main), 6)
+
+local statusL = new("TextLabel", {
+    Position = UDim2.fromOffset(16, 170),
+    Size = UDim2.new(1, -32, 0, 20),
+    BackgroundTransparency = 1,
+    Text = "Enter your key to load the script.",
+    TextColor3 = TEXT,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+}, main)
+
+local function status(text, col)
+    statusL.Text = text
+    statusL.TextColor3 = col or TEXT
+end
+
+local remember = true
+rememberB.Activated:Connect(function()
+    remember = not remember
+    rememberB.Text = "Remember key: " .. (remember and "On" or "Off")
+end)
+
+local dragging, dragStart, startPos
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+local dragConn = userInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - dragStart
+        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
     end
 end)
 
-=== Aura_Anchor.lua ===
+local function close()
+    dragConn:Disconnect()
+    gui:Destroy()
+end
+closeB.Activated:Connect(close)
 
-local Players = game:GetService("Players")
-local player = Players.LocalPlayer
+local function saveKey(key)
+    pcall(function() if writefile then writefile(FILE, key) end end)
+end
 
-local function getBricks()
-    local result = {}
-    local folder = workspace:FindFirstChild("Bricks")
-    if not folder then return result end
-    for _, group in ipairs(folder:GetChildren()) do
-        for _, part in ipairs(group:GetChildren()) do
-            if part.Name == "Brick" and part:IsA("BasePart") then
-                table.insert(result, part)
-            end
-        end
+local function forgetKey()
+    pcall(function() if delfile and isfile and isfile(FILE) then delfile(FILE) end end)
+end
+
+local function fetchScript(key)
+    if not req then return nil, "your executor has no request function" end
+    local ok, res = pcall(req, { Url = URL .. "/script?key=" .. key, Method = "POST" })
+    if not ok or type(res) ~= "table" then return nil, "could not reach the server" end
+    local code = res.StatusCode or (res.Success and 200) or 0
+    if code == 200 and type(res.Body) == "string" and res.Body ~= "" then return res.Body end
+    if code == 403 then return nil, "invalid key", true end
+    return nil, "server error " .. tostring(code)
+end
+
+local busy = false
+local function submit(key, silent)
+    if busy then return end
+    key = tostring(key or ""):gsub("%s", "")
+    if not key:match("^[%w_%-]+$") or #key < 16 or #key > 128 then
+        if not silent then status("That doesn't look like a valid key.", BAD) end
+        return
     end
-    return result
-end
-
-local function fireTool(toolName, args)
-    local character = player.Character
-    if not character then return false end
-    local backpack = player:FindFirstChildOfClass("Backpack")
-    local tool = character:FindFirstChild(toolName) or (backpack and backpack:FindFirstChild(toolName))
-    local scriptObject = tool and tool:FindFirstChild("Script")
-    local event = scriptObject and scriptObject:FindFirstChild("Event")
-    if not event then return false end
-    return pcall(function() event:FireServer(table.unpack(args)) end)
-end
-
-local function runAura(callback, interval, range)
-    local alive = true
+    busy = true
+    status("Checking key...", WARN)
     task.spawn(function()
-        while alive do
-            task.wait(interval or 0.1)
-            local character = player.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if root then
-                for _, brick in ipairs(getBricks()) do
-                    if (root.Position - brick.Position).Magnitude <= (range or 50) then
-                        callback(brick, root)
-                    end
-                end
-            end
+        local body, err, invalid = fetchScript(key)
+        if not body then
+            busy = false
+            if invalid then forgetKey() end
+            status(err, BAD)
+            return
         end
+        local fn, compileErr = loadstring(body)
+        if not fn then
+            busy = false
+            status("script error: " .. tostring(compileErr), BAD)
+            return
+        end
+        if remember then saveKey(key) end
+        status("Key accepted. Loading...", GOOD)
+        task.wait(0.3)
+        close()
+        task.spawn(fn)
     end)
-    return function() alive = false end
 end
 
-return runAura(function(brick, root)
-    if not brick.Anchored then
-        fireTool("Paint", {brick, Enum.NormalId.Top, root.Position, "material", Color3.new(0, 0, 0), "anchor", ""})
-    end
+submitB.Activated:Connect(function() submit(box.Text, false) end)
+box.FocusLost:Connect(function(enter)
+    if enter then submit(box.Text, false) end
 end)
 
-=== Aura_Toxic.lua ===
-
-local Players = game:GetService("Players")
-local player = Players.LocalPlayer
-
-local function getBricks()
-    local result = {}
-    local folder = workspace:FindFirstChild("Bricks")
-    if not folder then return result end
-    for _, group in ipairs(folder:GetChildren()) do
-        for _, part in ipairs(group:GetChildren()) do
-            if part.Name == "Brick" and part:IsA("BasePart") then
-                table.insert(result, part)
-            end
-        end
-    end
-    return result
-end
-
-local function fireTool(toolName, args)
-    local character = player.Character
-    if not character then return false end
-    local backpack = player:FindFirstChildOfClass("Backpack")
-    local tool = character:FindFirstChild(toolName) or (backpack and backpack:FindFirstChild(toolName))
-    local scriptObject = tool and tool:FindFirstChild("Script")
-    local event = scriptObject and scriptObject:FindFirstChild("Event")
-    if not event then return false end
-    return pcall(function() event:FireServer(table.unpack(args)) end)
-end
-
-local function runAura(callback, interval, range)
-    local alive = true
-    task.spawn(function()
-        while alive do
-            task.wait(interval or 0.1)
-            local character = player.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if root then
-                for _, brick in ipairs(getBricks()) do
-                    if (root.Position - brick.Position).Magnitude <= (range or 50) then
-                        callback(brick, root)
-                    end
-                end
-            end
-        end
+task.spawn(function()
+    local saved
+    pcall(function()
+        if isfile and readfile and isfile(FILE) then saved = readfile(FILE) end
     end)
-    return function() alive = false end
-end
-
-return runAura(function(brick, root)
-    if brick.Material ~= Enum.Material.Neon then
-        fireTool("Paint", {brick, Enum.NormalId.Top, root.Position, "material", Color3.new(1, 0, 0), "toxic", ""})
+    if saved and saved ~= "" then
+        box.Text = saved
+        status("Checking saved key...", WARN)
+        submit(saved, true)
     end
 end)
-
-=== Aura_Unanchor.lua ===
-
-local Players = game:GetService("Players")
-local player = Players.LocalPlayer
-
-local function getBricks()
-    local result = {}
-    local folder = workspace:FindFirstChild("Bricks")
-    if not folder then return result end
-    for _, group in ipairs(folder:GetChildren()) do
-        for _, part in ipairs(group:GetChildren()) do
-            if part.Name == "Brick" and part:IsA("BasePart") then
-                table.insert(result, part)
-            end
-        end
-    end
-    return result
-end
-
-local function fireTool(toolName, args)
-    local character = player.Character
-    if not character then return false end
-    local backpack = player:FindFirstChildOfClass("Backpack")
-    local tool = character:FindFirstChild(toolName) or (backpack and backpack:FindFirstChild(toolName))
-    local scriptObject = tool and tool:FindFirstChild("Script")
-    local event = scriptObject and scriptObject:FindFirstChild("Event")
-    if not event then return false end
-    return pcall(function() event:FireServer(table.unpack(args)) end)
-end
-
-local function runAura(callback, interval, range)
-    local alive = true
-    task.spawn(function()
-        while alive do
-            task.wait(interval or 0.1)
-            local character = player.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if root then
-                for _, brick in ipairs(getBricks()) do
-                    if (root.Position - brick.Position).Magnitude <= (range or 50) then
-                        callback(brick, root)
-                    end
-                end
-            end
-        end
-    end)
-    return function() alive = false end
-end
-
-return runAura(function(brick, root)
-    if brick.Anchored then
-        fireTool("Paint", {brick, Enum.NormalId.Top, root.Position, "material", Color3.new(0, 0, 0), "anchor", ""})
-    end
-end)
-
